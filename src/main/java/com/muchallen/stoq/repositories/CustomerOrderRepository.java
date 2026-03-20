@@ -1,0 +1,32 @@
+package com.muchallen.stoq.repositories;
+
+import com.muchallen.stoq.entities.Customers;
+import com.muchallen.stoq.entities.CustomerOrders;
+import com.muchallen.stoq.entities.Companies;
+
+import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.PagingAndSortingRepository;
+import org.springframework.data.repository.query.Param;
+
+public interface CustomerOrderRepository extends PagingAndSortingRepository<CustomerOrders, Integer>{
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coCusCode = :cusCode")
+	Page<CustomerOrders> findByCustomer(@Param("cusCode")Customers customer, Pageable paramPageable);
+	
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coCompId = :compId")
+	Page<CustomerOrders> findByCompanies(@Param("compId")Companies companies, Pageable paramPageable);
+	
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coId = :coCompId")
+	Page<CustomerOrders> findByOrder(@Param("coCompId")CustomerOrders order, Pageable paramPageable);
+	
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coId = :coCompId")
+	Page<CustomerOrders> findByComp(@Param("coCompId")CustomerOrders order, Pageable paramPageable);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coId = :coId")
+	CustomerOrders findByCustomerOrder(@Param("coId")CustomerOrders co);
+	
+	CustomerOrders findByCoId(Integer coId);
+}
