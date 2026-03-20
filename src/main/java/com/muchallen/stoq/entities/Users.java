@@ -70,7 +70,7 @@ public class Users implements Serializable {
     @Basic(optional = false)
     @Column(name = "USR_EMAIL")
     private String usrEmail;
-    @Column(name = "USR_PASS")
+    @Column(name = "USR_PASS", length = 255)
     private String usrPass;
     @Column(name = "USR_LAST_LOGIN")
     @Temporal(TemporalType.TIMESTAMP)

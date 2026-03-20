@@ -34,27 +34,55 @@ import org.apache.commons.lang.RandomStringUtils;
 import org.apache.commons.lang.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Service
 public class UsersService {
-	String userEmail;
 
-	String password;
-
-	String userName;
+	private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
 	@Autowired
 	private UsersRepository usersRepository;
 
+	/**
+	 * Verifies a login attempt against the stored password, handling legacy formats.
+	 * If the stored password is not yet a BCrypt hash (plaintext or Base64 from old system),
+	 * it verifies using the old method and transparently re-hashes with BCrypt.
+	 * Returns true if the password matches, false otherwise.
+	 */
+	private boolean verifyAndMigratePassword(String rawPassword, Users usr) {
+		String stored = usr.getUsrPass();
+		if (stored == null) return false;
+
+		// BCrypt hashes always start with $2a$ or $2b$
+		if (stored.startsWith("$2")) {
+			return this.passwordEncoder.matches(rawPassword, stored);
+		}
+
+		// Legacy: try plaintext match
+		boolean matched = stored.equals(rawPassword);
+
+		// Legacy: try Base64-encoded match
+		if (!matched) {
+			try {
+				String decoded = new String(Base64.decodeBase64(stored), "UTF-8");
+				matched = decoded.equals(rawPassword);
+			} catch (Exception ignored) {}
+		}
+
+		if (matched) {
+			// Upgrade to BCrypt on successful legacy login
+			usr.setUsrPass(this.passwordEncoder.encode(rawPassword));
+			this.usersRepository.save(usr);
+		}
+		return matched;
+	}
+
 	@Autowired
 	private RolesRepository roleRepositoty;
-	
-
-//	@Autowired
-//	private SystemParamsRepository sysParamRepository;
 
 	public LoginResponse userLogin(UserLogin request) {
 		LoginResponse resp = new LoginResponse();
@@ -67,17 +95,13 @@ public class UsersService {
 			resp.setLoginStatus(false);
 			resp.setSessID("");
 			resp.setNames("");
-			///here........
 		} else if (usr.getSessionExpiry() == null) {
 			try {
-				//this.password = new String(Base64.decodeBase64(usr.getUsrPass()), "UTF-8");
-				this.password = usr.getUsrPass();
-				//nww
 				String pswd = request.getPassword();
 				if (((
 						(usr.getUsrStatus()==4) ? 1 : 0)
 						| ((usr.getUsrStatus()==1) ? 1 : 0)) != 0) {
-					if (this.password.equals(pswd)) {
+					if (verifyAndMigratePassword(pswd, usr)) {
 						resp.setLoginMessage("Successful login credentials");
 						resp.setLoginStatus(true);
 						resp.setUserID(usr.getUsrCode());
@@ -87,36 +111,26 @@ public class UsersService {
 						resp.setSessID(tokenObj.getToken());
 						usr.setUsrAuthSalt(tokenObj.getAuthSalt());
 						resp.setUsr_email(request.getUsrEmail().trim());
-//						resp.setBatCode(usr.getUsrBrkCode());
 						Users user = new Users();
 						user.setUsrCode(usr.getUsrCode());
 						String[] rol = this.roleRepositoty.findRoles(user);
 						resp.setPermissions(rol);
-//						SystemParameters params = this.sysParamRepository.findByParamName("SharePrice".trim());
-//						int share_price = Integer.parseInt(params.getParamValue1());
-//						resp.setSharePrice(share_price);
 						Calendar now = Calendar.getInstance();
 						now.add(12, 30);
 						Calendar calendar = Calendar.getInstance();
 						Date now1 = (Date) calendar.getTime();
-//						Timestamp currentTimestamp = new java.sql.Timestamp(now1.getTime());
 						usr.setSessionExpiry(now1);
 						resp.setLoginMessage("Success");
 						usr.setUsrLastLogin(Calendar.getInstance().getTime());
 						resp.setNames(usr.getUsrName().toUpperCase());
 						this.usersRepository.save(usr);
-						
 					} else {
 						resp.setLoginMessage("Invalid login credentials");
 					}
 				} else {
 					resp.setLoginMessage("User has not been authorized");
 				}
-			} 
-//			catch (UnsupportedEncodingException e) {
-//				e.printStackTrace();
-//			}
-			catch (Exception e) {
+			} catch (Exception e) {
 				e.printStackTrace();
 			}
 		} else if (usr.getSessionExpiry() != null) {
@@ -129,12 +143,10 @@ public class UsersService {
 				resp.setLoginStatus(false);
 			} else if (y.after(x)) {
 				try {
-					//this.password = new String(Base64.decodeBase64(usr.getUsrPass()), "UTF-8");
-					this.password = usr.getUsrPass();
 					String pswd = request.getPassword();
 					if ((((usr.getUsrStatus()==4) ? 1 : 0)
 							| ((usr.getUsrStatus()==1) ? 1 : 0)) != 0) {
-						if (this.password.equals(pswd)) {
+						if (verifyAndMigratePassword(pswd, usr)) {
 							resp.setLoginMessage("Successful login credentials");
 							resp.setLoginStatus(true);
 							resp.setUserID(usr.getUsrCode());
@@ -145,7 +157,6 @@ public class UsersService {
 							resp.setSessID(tokenObj.getToken());
 							usr.setUsrAuthSalt(tokenObj.getAuthSalt());
 							resp.setUsr_email(request.getUsrEmail().trim());
-//							resp.setBatCode(usr.getUsrBrkCode());
 							Calendar now1 = Calendar.getInstance();
 							now1.add(12, 30);
 							usr.setSessionExpiry(now1.getTime());
@@ -159,11 +170,7 @@ public class UsersService {
 					} else {
 						resp.setLoginMessage("User has not been authorized");
 					}
-				} 
-//				catch (UnsupportedEncodingException e) {
-//					e.printStackTrace();
-//				} 
-				catch (Exception e) {
+				} catch (Exception e) {
 					e.printStackTrace();
 				}
 			}
@@ -204,8 +211,8 @@ public class UsersService {
 		try {
 			String[] tks = StringUtils.split(token, ".");
 			String username = decodeAndParse(tks[1]).get("username").asText().trim();
-			System.out.println(" Authorize method >>>>>>>>>>>>> "+username);					
-			Users user = this.usersRepository.findByUsrEmail(username.trim());		
+			System.out.println(" Authorize method >>>>>>>>>>>>> "+username);
+			Users user = this.usersRepository.findByUsrEmail(username.trim());
 			Map<String, Object> decodedPayload = (new JWTVerifier(user.getUsrAuthSalt())).verify(token);
 			if (Calendar.getInstance().after(user.getSessionExpiry())) {
 				obj.setMessage("Your session timed out");
@@ -242,7 +249,7 @@ public class UsersService {
 		}
 		return obj;
 	}
-	
+
 	public Users getEmail(String token, String action) {
 		Users user = null ;
 		try {
@@ -250,15 +257,14 @@ public class UsersService {
 			String username = decodeAndParse(tks[1]).get("username").asText().trim();
 			System.out.println(" mail method >>>>>>>>>>>>> "+username);
 			 user = this.usersRepository.findByUsrEmail(username.trim());
-//			return user;
 
 		} catch (Exception ex) {
 			Lg.storeLog(ex.getLocalizedMessage());
-			 
-		}  
+
+		}
 		return user;
 	}
-	
+
 
 	public RestResponseReportsObjects permit(String token, String action) {
 		RestResponseReportsObjects obj = new RestResponseReportsObjects();
@@ -312,11 +318,7 @@ public class UsersService {
 		try {
 			user.setUsrName(req.getUsrName().trim());
 			user.setUsrEmail(req.getUsrEmail().trim());
-			//this.password = RandomStringUtils.randomAlphanumeric(8);
-			//user.setUsrPass(new String(Base64.encodeBase64(this.password.getBytes()), "UTF-8"));
-			//this.password = "faida";
-			user.setUsrPass(req.getUsrPass());
-//			user.setUsrBrkCode(req.getUsrBrkCode());
+			user.setUsrPass(this.passwordEncoder.encode(req.getUsrPass()));
 			user.setUsrStatus(2);
 			user.setUsrCdate(Calendar.getInstance().getTime());
 			user.setUsrMdate(Calendar.getInstance().getTime());
@@ -334,18 +336,16 @@ public class UsersService {
 		return resp;
 	}
 
-	private void sendMail() {
+	private void sendMail(String email, String tempPassword) {
 		HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes())
 				.getRequest();
 		String url = request.getScheme() + "://" + request.getServerName() + "/IPO";
 		String subject = "IPO Admin Credentials";
 		String content = "<h1>Greetings, </h1><p>Welcome To ERP MANAGEMENT Portal. These are your login credentials: <br><strong>Email: </strong>"
-				+ this.userEmail + "<br/><strong>Password: </strong>" + this.password + "<br/>Please Visit " + url
+				+ email + "<br/><strong>Password: </strong>" + tempPassword + "<br/>Please Visit " + url
 				+ " to get started.</p>";
-		Mailer mailer = new Mailer(this.userEmail, subject, content);
+		Mailer mailer = new Mailer(email, subject, content);
 		mailer.send();
-		// ExecutorService executor = Executors.newFixedThreadPool(1);
-		// executor.execute((Runnable)new Object(this, mailer));
 	}
 
 	public ResetPasswordObject forgot(ResetPasswordObject req) {
@@ -359,14 +359,14 @@ public class UsersService {
 		} else if (usr.getUsrStatus()==1) {
 			System.out.println("Status======" + usr.getUsrStatus());
 			try {
-				this.password = RandomStringUtils.randomAlphanumeric(8);
-				usr.setUsrPass(new String(Base64.encodeBase64(this.password.getBytes()), "UTF-8"));
+				String tempPassword = RandomStringUtils.randomAlphanumeric(8);
+				usr.setUsrPass(this.passwordEncoder.encode(tempPassword));
 				usr.setUsrLastPassChange(Calendar.getInstance().getTime());
 				usr.setUsrStatus(4);
 				usr.setUsrAuthSalt(null);
 				usr.setSessionExpiry(null);
-				sendMail();
 				this.usersRepository.save(usr);
+				sendMail(usr.getUsrEmail().trim(), tempPassword);
 				resp.setMessage("Password Reset Successful");
 				resp.setStatus(true);
 			} catch (Exception e) {
@@ -392,13 +392,11 @@ public class UsersService {
 		} else if (usr.getUsrStatus()==4) {
 			System.out.println("Status======" + usr.getUsrStatus());
 			try {
-				usr.setUsrPass(new String(Base64.encodeBase64(req.getUsr_password().getBytes()), "UTF-8"));
+				usr.setUsrPass(this.passwordEncoder.encode(req.getUsr_password()));
 				usr.setUsrLastPassChange(Calendar.getInstance().getTime());
 				usr.setUsrStatus(1);
 				usr.setUsrAuthSalt(null);
 				usr.setSessionExpiry(null);
-				this.password = req.getUsr_password().trim();
-				this.userEmail = req.getUsrEmail().trim();
 				this.usersRepository.save(usr);
 				resp.setMessage("Password Reset Successful");
 				resp.setStatus(true);
@@ -410,15 +408,14 @@ public class UsersService {
 		} else if (usr.getUsrStatus()==1) {
 			System.out.println("Status======" + usr.getUsrStatus());
 			try {
-				this.password = RandomStringUtils.randomAlphanumeric(8);
-				usr.setUsrPass(new String(Base64.encodeBase64(this.password.getBytes()), "UTF-8"));
+				String tempPassword = RandomStringUtils.randomAlphanumeric(8);
+				usr.setUsrPass(this.passwordEncoder.encode(tempPassword));
 				usr.setUsrLastPassChange(Calendar.getInstance().getTime());
 				usr.setUsrStatus(4);
 				usr.setUsrAuthSalt(null);
 				usr.setSessionExpiry(null);
-				this.userEmail = req.getUsrEmail().trim();
-				sendMail();
 				this.usersRepository.save(usr);
+				sendMail(req.getUsrEmail().trim(), tempPassword);
 				resp.setMessage("Password Reset Successful");
 				resp.setStatus(true);
 			} catch (Exception e) {
@@ -452,23 +449,6 @@ public class UsersService {
 		}
 		return resp;
 	}
-	
-	/*public RestResponseObject listBranchUsers(Branch req, Pageable pageable) {
-		RestResponseObject resp = new RestResponseObject();
-		resp.setMessage("Not Found");
-		resp.setPayload(null);
-		resp.setRequestStatus(false);
-		try {
-			
-			resp.setPayload(this.usersRepository.findSpecificBranch(req , pageable));
-			resp.setRequestStatus(true);
-			resp.setMessage("Successful User Edit ");
-
-//			}
-		} catch (Exception exception) {
-		}
-		return resp;
-	}*/
 
 	public RestResponseObject approve(RestRequestObject<Users[]> req) {
 		RestResponseObject resp = new RestResponseObject();
@@ -478,23 +458,22 @@ public class UsersService {
 		for (Users r : (Users[]) req.getObject()) {
 			System.out.println(" UsersService >>>>>> "+r.getUsrCode());
 			System.out.println(" UsersService >>>>>> "+r.getUsrName());
-			
+
 			Users usr = this.usersRepository.findByUsrCode(r.getUsrCode());
 			if (usr == null) {
 				resp.setMessage("User not found");
 				resp.setRequestStatus(true);
 			} else if (usr.getUsrStatus()==2) {
 				try {
+					String tempPassword = RandomStringUtils.randomAlphanumeric(8);
 					usr.setUsrStatus(4);
 					usr.setUsrAuthoriser(r.getUsrAuthoriser());
 					usr.setUsrMdate(Calendar.getInstance().getTime());
-					this.userEmail = usr.getUsrEmail().trim();
-					this.password = new String(Base64.decodeBase64(usr.getUsrPass()), "UTF-8");
-					usr.setUsrPass(new String(Base64.encodeBase64(this.password.getBytes()), "UTF-8"));
+					usr.setUsrPass(this.passwordEncoder.encode(tempPassword));
 					resp.setMessage("User Approval Successfull");
 					resp.setRequestStatus(true);
 					this.usersRepository.save(usr);
-					sendMail();
+					sendMail(usr.getUsrEmail().trim(), tempPassword);
 				} catch (Exception e) {
 					resp.setMessage("Server Error. Please try again later.");
 					System.err.println(e.toString());
@@ -550,14 +529,13 @@ public class UsersService {
 		} else if ((((usr.getUsrStatus()==1) ? 1 : 0)
 				| ((usr.getUsrStatus()==0) ? 1 : 0)) != 0) {
 			try {
-				
+
 				usr.setUsrAuthoriser(req.getUsrAuthoriser());
 				usr.setUsrEmail(req.getUsrEmail().trim());
 				usr.setUsrMdate(Calendar.getInstance().getTime());
 				usr.setUsrName(req.getUsrName().trim());
 				usr.setUsrStatus(req.getUsrStatus());
 				this.usersRepository.save(usr);
-//				resp.setMessage("User Edit Successfull");
 				resp.setMessage(" User Edit Successfull ");
 				resp.setPayload(usr);
 				resp.setRequestStatus(true);

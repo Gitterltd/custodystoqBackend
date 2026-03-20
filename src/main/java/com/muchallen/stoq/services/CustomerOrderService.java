@@ -211,7 +211,7 @@ public class CustomerOrderService {
 				resp.setRequestStatus(true);
 			} else if (brk.getCoStatus()==2) {
 				try {
-					brk.setCoStatus(1);
+					brk.setCoStatus(3);
 					brk.setCoAuthoriser(user);
 					resp.setMessage("customer order Approval Successfull");
 					resp.setRequestStatus(true);
