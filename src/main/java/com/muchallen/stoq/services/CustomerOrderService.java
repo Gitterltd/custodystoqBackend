@@ -228,6 +228,57 @@ public class CustomerOrderService {
 		return resp;
 	}
 
+	public RestResponseObject reportByDateRange(Date startDate, Date endDate, Pageable pageable) {
+		RestResponseObject resp = new RestResponseObject();
+		resp.setMessage("Not Found");
+		resp.setPayload(null);
+		resp.setRequestStatus(false);
+		try {
+			resp.setPayload(this.customerOrderRepository.findByDateRange(startDate, endDate, pageable));
+			resp.setRequestStatus(true);
+			resp.setMessage("Success");
+		} catch (Exception e) {
+			resp.setMessage("Server Error. Please try again later.");
+			System.err.println(e.toString());
+			resp.setRequestStatus(false);
+		}
+		return resp;
+	}
+
+	public RestResponseObject reportByCompany(String compName, Pageable pageable) {
+		RestResponseObject resp = new RestResponseObject();
+		resp.setMessage("Not Found");
+		resp.setPayload(null);
+		resp.setRequestStatus(false);
+		try {
+			resp.setPayload(this.customerOrderRepository.findByCompanyReport(compName, pageable));
+			resp.setRequestStatus(true);
+			resp.setMessage("Success");
+		} catch (Exception e) {
+			resp.setMessage("Server Error. Please try again later.");
+			System.err.println(e.toString());
+			resp.setRequestStatus(false);
+		}
+		return resp;
+	}
+
+	public RestResponseObject reportByBondType(String btDescription, Pageable pageable) {
+		RestResponseObject resp = new RestResponseObject();
+		resp.setMessage("Not Found");
+		resp.setPayload(null);
+		resp.setRequestStatus(false);
+		try {
+			resp.setPayload(this.customerOrderRepository.findByBondType(btDescription, pageable));
+			resp.setRequestStatus(true);
+			resp.setMessage("Success");
+		} catch (Exception e) {
+			resp.setMessage("Server Error. Please try again later.");
+			System.err.println(e.toString());
+			resp.setRequestStatus(false);
+		}
+		return resp;
+	}
+
 	public RestResponseObject reject(RestRequestObject<CustomerOrders[]> req,Users user) {
 		RestResponseObject resp = new RestResponseObject();
 		resp.setMessage("Not Found");

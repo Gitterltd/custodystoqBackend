@@ -4,6 +4,7 @@ import com.muchallen.stoq.entities.Customers;
 import com.muchallen.stoq.entities.CustomerOrders;
 import com.muchallen.stoq.entities.Companies;
 
+import java.util.Date;
 import java.util.List;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -29,4 +30,13 @@ public interface CustomerOrderRepository extends PagingAndSortingRepository<Cust
 	CustomerOrders findByCustomerOrder(@Param("coId")CustomerOrders co);
 	
 	CustomerOrders findByCoId(Integer coId);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coDate BETWEEN :startDate AND :endDate")
+	Page<CustomerOrders> findByDateRange(@Param("startDate") Date startDate, @Param("endDate") Date endDate, Pageable pageable);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coCompId.compName = :compName")
+	Page<CustomerOrders> findByCompanyReport(@Param("compName") String compName, Pageable pageable);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coBonId.bonBtType.btDescription = :btDescription")
+	Page<CustomerOrders> findByBondType(@Param("btDescription") String btDescription, Pageable pageable);
 }
