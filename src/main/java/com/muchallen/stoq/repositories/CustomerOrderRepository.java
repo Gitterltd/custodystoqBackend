@@ -39,4 +39,16 @@ public interface CustomerOrderRepository extends PagingAndSortingRepository<Cust
 
 	@Query("SELECT c FROM CustomerOrders c WHERE c.coBonId.bonBtType.btDescription = :btDescription")
 	Page<CustomerOrders> findByBondType(@Param("btDescription") String btDescription, Pageable pageable);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coCompId IS NOT NULL AND c.coBuyPrice IS NOT NULL AND YEAR(c.coDate) = :year")
+	List<CustomerOrders> findCompanyBuyOrders(@Param("year") int year);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coCompId IS NOT NULL AND c.coSellPrice IS NOT NULL AND YEAR(c.coDate) = :year")
+	List<CustomerOrders> findCompanySellOrders(@Param("year") int year);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coBonId IS NOT NULL AND c.coBuyPrice IS NOT NULL AND YEAR(c.coDate) = :year")
+	List<CustomerOrders> findBondBuyOrders(@Param("year") int year);
+
+	@Query("SELECT c FROM CustomerOrders c WHERE c.coBonId IS NOT NULL AND c.coSellPrice IS NOT NULL AND YEAR(c.coDate) = :year")
+	List<CustomerOrders> findBondSellOrders(@Param("year") int year);
 }
